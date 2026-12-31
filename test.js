@@ -13,3 +13,8 @@ console.log(E.wish(E.world(),E.desk(),E.meMix(),0));
 const v=E.world();v.hub=false;v.psu[0]=true;A(E.meLink(v,0).startsWith('Geen audio'));}
 for(const l in E.LOC){const w=E.world();w.rf=E.rfNew(l);A.deepEqual(E.problems(w,E.desk()),[],l);A(w.rf.iem.length===4&&w.rf.mic.length===5)}
 A.equal(E.ART.length,8);
+
+// dLive of SQ7+: zelfde klus, nooit langzamer met de lichtere tafel, eigen tijd per systeem apart
+for(const [n,c] of Object.entries(E.PRESETS)){const f=s=>E.plan(E.tasks({...c,sys:s}),c.tech,c.help,1).end,a=f('dl'),b=f('sq');A(b<=a+1e-6,n);console.log(n,'dLive',Math.round(a),'SQ7+',Math.round(b))}
+{const c={...E.PRESETS.verhuur,sys:'sq'},w=(q,o)=>E.tasks(q,o).find(t=>t.id==='foh').work;A.equal(w(c,{foh:99}),22);A.equal(w(c,{'sq-foh':50}),50);A.equal(w({...c,sys:'dl'},{'sq-foh':50}),30)}
+{const L=E.weak('band','sq'),q=n=>L.find(x=>x.name.startsWith(n));A.equal(q('SQ7+').ch,24);A.equal(q('GX4816').ch,21);A(!q('MixRack'))}

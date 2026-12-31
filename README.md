@@ -1,6 +1,6 @@
 # allen-heath-dlive-opleiding
 
-ShowTwin is een Nederlandstalige oefensimulator voor live geluid, voor nieuwe crew bij verhuurbedrijven en vrijwilligers in kerken. Je verkent een podium, berekent de opbouwtijd, patcht, stelt draadloze microfoons in, mixt echte opnames, maakt ME-monitormixen en lost storingen op. Bij Mengtafels oefen je op een dLive C3500, dLive CTi1500 of SQ7+.
+ShowTwin is een Nederlandstalige oefensimulator voor live geluid, voor nieuwe crew bij verhuurbedrijven en vrijwilligers in kerken. Je verkent een podium, berekent de opbouwtijd, patcht, stelt draadloze microfoons in, mixt echte opnames, maakt ME-monitormixen en lost storingen op. Opbouwtijd en Patchen werken voor een dLive met MixRack en voor een SQ7+ met GX4816-stagebox. Bij Mengtafels oefen je op een dLive C3500, dLive CTi1500 of SQ7+.
 
 ## Starten
 

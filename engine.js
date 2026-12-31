@@ -180,17 +180,20 @@ const E = (() => {
     verhuur: { start: '12:00', deur: '19:00', tech: 2, help: 4, lvl: 'gemiddeld', ch: 24, me: 8, rf: 9, wedge: 4, pa: 'stack', dist: 40, foh: 30, stairs: false, fixed: false, back: true, dante: true, prep: true, late: 0, check: 60 }
   };
   const SPEED = { nieuw: 1.4, gemiddeld: 1, ervaren: .82 };
-  const cases = c => Math.round((c.fixed ? 1 : 5) + c.ch / 6 + { vast: 0, statief: 5, stack: 12, gevlogen: 22 }[c.pa] + c.wedge * .5 + c.me / 6 + (c.back ? 8 : 0));
+  // c.sys: 'dl' = dLive C3500 met MixRack, 'sq' = SQ7+ met GX4816-stagebox. Verschil in manminuten is een schatting.
+  const cases = c => Math.round((c.fixed ? 1 : c.sys === 'sq' ? 4 : 5) + c.ch / 6 + { vast: 0, statief: 5, stack: 12, gevlogen: 22 }[c.pa] + c.wedge * .5 + c.me / 6 + (c.back ? 8 : 0));
 
   // [id, naam, manminuten, min pers, max pers, technicus nodig, afhankelijk van, vaste duur]
+  // Eigen tijden voor tafel en rack gelden per systeem
+  const ownKey = (c, id) => (c.sys === 'sq' && (id === 'foh' || id === 'rack') ? 'sq-' : '') + id;
   function tasks(c, own = {}) {
-    const k = cases(c), carry = (1.6 + c.dist * .035) * (c.stairs ? 1.7 : 1), t = [];
-    const add = (id, name, work, min, max, tech, dep, fix) => { if (work > 0 || fix) t.push({ id, name, work: own[id] > 0 ? own[id] : Math.round(work), min, max, tech, dep, fix: !!fix, base: Math.round(work) }); };
+    const sq = c.sys === 'sq', k = cases(c), carry = (1.6 + c.dist * .035) * (c.stairs ? 1.7 : 1), t = [];
+    const add = (id, name, work, min, max, tech, dep, fix) => { if (work > 0 || fix) t.push({ id, name, work: own[ownKey(c, id)] > 0 ? own[ownKey(c, id)] : Math.round(work), min, max, tech, dep, fix: !!fix, base: Math.round(work) }); };
     add('lossen', c.pa === 'vast' ? 'Spullen uit de opslag' : 'Truck lossen', k * carry, 1, 8, 0, []);
     add('stroom', c.fixed ? 'Stroom aanzetten' : 'Stroom uitleggen', c.fixed ? 5 : 20, 1, 2, 1, []);
     add('pa', 'PA: ' + PA[c.pa][0].toLowerCase(), PA[c.pa][1], c.pa === 'gevlogen' ? 3 : 2, c.pa === 'gevlogen' ? 6 : 4, 1, ['lossen']);
-    add('foh', c.fixed ? 'Mengtafel aanzetten' : 'Mengtafel op FOH', c.fixed ? 5 : 30, c.fixed ? 1 : 2, 3, 1, ['lossen', 'stroom']);
-    add('rack', 'MixRack en DX168', c.fixed ? 6 : 20, 1, 2, 1, ['lossen', 'stroom']);
+    add('foh', c.fixed ? 'Mengtafel aanzetten' : 'Mengtafel op FOH', c.fixed ? 5 : sq ? 22 : 30, c.fixed ? 1 : 2, 3, 1, ['lossen', 'stroom']);
+    add('rack', sq ? 'Stagebox GX4816 en DX168' : 'MixRack en DX168', c.fixed ? 6 : sq ? 14 : 20, 1, 2, 1, ['lossen', 'stroom']);
     add('multi', 'Kabels podium naar FOH', c.fixed ? 5 : 10 + c.foh * .6, 1, 3, 0, ['lossen']);
     add('backline', 'Backline en drums', c.back ? 70 : 0, 1, 4, 0, ['lossen']);
     add('mics', 'Microfoons, DI’s en statieven', c.ch * 3.5, 1, 4, 0, ['backline', 'lossen']);
@@ -215,7 +218,7 @@ const E = (() => {
     add('rf', 'Zenders innemen en accu’s laden', c.rf * 1.5, 1, 2, 0, ['uit']);
     add('backline', 'Backline en drums', c.back ? 45 : 0, 1, 4, 0, ['mics']);
     add('kabels', 'Kabels rollen', c.ch * 1.8 + c.foh * .5, 1, 6, 0, ['mics', 'me', 'rf'].slice(0, c.rf ? 3 : 2));
-    add('foh', c.fixed ? 'Mengtafel uit en afdekken' : 'Mengtafel en racks in de kist', c.fixed ? 5 : 25, c.fixed ? 1 : 2, 3, 1, ['uit']);
+    add('foh', c.fixed ? 'Mengtafel uit en afdekken' : 'Mengtafel en racks in de kist', c.fixed ? 5 : c.sys === 'sq' ? 18 : 25, c.fixed ? 1 : 2, 3, 1, ['uit']);
     add('wedge', 'Wedges', c.wedge * 4, 1, 3, 0, ['uit']);
     add('pa', 'PA afbreken', PA[c.pa][1] * .6, c.pa === 'gevlogen' ? 3 : 2, 6, 1, ['uit']);
     add('laden', c.pa === 'vast' ? 'Terug naar de opslag' : 'Truck laden', k * carry, 1, 8, 0, ['backline', 'kabels', 'foh', 'pa', 'wedge']);
@@ -276,7 +279,8 @@ const E = (() => {
   }
 
   // Wat verlies je als één ding uitvalt?
-  function weak(mode) {
+  function weak(mode, sys = 'dl') {
+    const sq = sys === 'sq';
     const sig = f => { const w = world(mode), d = desk(mode); f(w, d); return d.map((_, c) => signal(w, d, c)).filter(s => s.src < 0 || s.noise).length; };
     const L = [
       ['MixRack CDM32', 24, 8, 'Hierin zit de mixmotor. Alles valt stil. Regel een reserve-rack of een noodpad met een kleine analoge mixer.'],
@@ -286,10 +290,14 @@ const E = (() => {
       ['Leadzangmicrofoon', mode === 'dante' ? 0 : sig(w => { w.rf.mic[0].bat = 0; }), 0, 'Maar één kanaal, wel het belangrijkste. Zet een reserve-ADX2 klaar op het vrije kanaal van de AD4D, al gesynchroniseerd.'],
       ['ADTQ in-earzender', 0, 4, 'Alle vocalisten zonder draadloze in-ears. Zij kunnen met een koptelefoonkabel direct op hun ME-1 verder.']
     ];
-    if (mode !== 'dante') L.push(['AD4Q-ontvanger', sig(w => w.rf.mic.slice(0, 4).forEach(x => x.on = false)), 0, 'Alle zang weg. Houd een paar bedrade microfoons klaar op vrije ingangen van de MixRack.']);
+    if (mode !== 'dante') L.push(['AD4Q-ontvanger', sig(w => w.rf.mic.slice(0, 4).forEach(x => x.on = false)), 0, 'Alle zang weg. Houd een paar bedrade microfoons klaar op vrije ingangen van de ' + (sq ? 'stagebox' : 'MixRack') + '.']);
+    if (sq) {
+      L[0] = ['SQ7+', 24, 8, 'De mixmotor zit in de tafel, dus alles valt stil. Regel een reservetafel of een noodpad met een kleine analoge mixer.'];
+      L[2] = mode === 'dante' ? ['GX4816 of SLink-kabel', 0, 8, 'De kastjes hangen aan de stagebox en de uitgangen naar de PA vaak ook. Leg een tweede Cat-kabel klaar.'] : ['GX4816 of SLink-kabel', sig(w => { w.dx = false; w.plug.forEach((p, i) => { if (p.startsWith('MR')) w.cable[i] = 'dead'; }); }), 8, 'Alle ingangen van het podium én de ME-kastjes zijn weg. Leg een tweede Cat-kabel klaar naar FOH.'];
+    }
     if (mode !== 'dante') L.splice(1, 0, ['DX168 of DX-kabel', sig(w => { w.dx = false; }), 0, 'Drums en bas weg. Leg een reservekabel naast de actieve kabel; dat kost een paar minuten bij de opbouw.']);
-    return L.map(([name, ch, me, fix]) => ({ name, ch, me, fix, score: ch + me * 3 + (name.startsWith('Lead') ? 8 : name.startsWith('AD4Q') ? 10 : 0) + (name.startsWith('Meng') ? 6 : 0) })).sort((a, b) => b.score - a.score);
+    return L.map(([name, ch, me, fix]) => ({ name, ch, me, fix, score: ch + me * 3 + (name.startsWith('Lead') ? 8 : name.startsWith('AD4Q') ? 10 : 0) + (name.startsWith('Mengtafel') ? 6 : 0) })).sort((a, b) => b.score - a.score);
   }
-  return { LOC, RFMIN, RFMAX, GAP, tv, busy, coordinate, rfNew, rfState, rfName, wl, ear, SRC, N, KLIK, SPREKER, LEAD, KEYS, ART, FAULTS, PA, PRESETS, SPEED, home, isDante, world, desk, blank, signal, danteOk, clockOk, meDb, meMix, mePower, meLink, meLoops, meKey, meCh, wish, problems, cases, tasks, strike, plan, critical, risk, weak };
+  return { LOC, RFMIN, RFMAX, GAP, tv, busy, coordinate, rfNew, rfState, rfName, wl, ear, SRC, N, KLIK, SPREKER, LEAD, KEYS, ART, FAULTS, PA, PRESETS, SPEED, home, isDante, world, desk, blank, signal, danteOk, clockOk, meDb, meMix, mePower, meLink, meLoops, meKey, meCh, wish, problems, cases, ownKey, tasks, strike, plan, critical, risk, weak };
 })();
 if (typeof module !== 'undefined') module.exports = E;

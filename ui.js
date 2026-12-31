@@ -31,7 +31,9 @@ const INFO = {
 const INFOSQ = {
   foh: ['SQ7+ op FOH', 'Een compacte tafel met 32 + 1 faders. De mixmotor en 32 microfooningangen zitten in de tafel zelf.', ['Je hebt dus geen MixRack nodig.', 'Eén SLink-kabel haalt de ingangen van het podium.', 'Valt de tafel uit, dan stopt ook het geluid.']],
   rack: ['Stagebox', 'Bij een SQ7+ staat hier een stagebox, bijvoorbeeld een GX4816 met 48 ingangen en 16 uitgangen.', ['Hij brengt de ingangen naar de tafel, via de SLink-poort.', 'Hij mixt zelf niet. Dat doet de SQ7+.', 'Voor Dante past er een kaart in de tafel.']],
-  meu: ['ME-U hub', 'Verdeelt het monitorsignaal en de stroom over maximaal 10 ME-kastjes.', ['De ME-U kan rechtstreeks op de SLink-poort van de SQ7+.', 'Zit daar al een stagebox op? Dan is er een SLink-kaart voor een extra poort.', 'Doorlussen kan, maar Link Out geeft geen stroom door.']]
+  dx: ['DX168-stagebox', 'Een uitbreiding met 16 ingangen en 8 uitgangen, dicht bij de drums. Eén Cat-kabel gaat naar poort DX1 van de stagebox.', ['Scheelt een dikke multikabel over het podium.', 'Valt die ene kabel uit, dan zijn drums en bas weg.']],
+  keys: ['Keys en laptop', 'Keyboard gaat via DI’s de stagebox in. De laptop stuurt tracks en klik over het Dante-netwerk.', ['Twee DI’s, want keys zijn stereo.', 'Voor Dante zit er een optiekaart in de SQ7+.', 'De klik gaat alleen naar de band, nooit naar de zaal.']],
+  meu: ['ME-U hub', 'Verdeelt het monitorsignaal en de stroom over maximaal 10 ME-kastjes.', ['Hangt aan poort DX2 van de GX4816-stagebox.', 'Zonder stagebox kan hij ook rechtstreeks op de SLink-poort van de tafel.', 'Doorlussen kan, maar Link Out geeft geen stroom door.']]
 }, inf = k => (P.desk === 'sq' && INFOSQ[k]) || INFO[k];
 const ITEMTASK = { pa: 'pa', drums: 'backline', dx: 'rack', bass: 'backline', gtr: 'backline', keys: 'dante', vox: 'mics', me: 'me', meu: 'me', rf: 'rf', rack: 'rack', foh: 'foh', kabel: 'multi' };
 const stage = document.createElement('div'); stage.className = 'stage';
@@ -41,7 +43,11 @@ const seen = new Set(); stage.onclick = pickItem; stage.onkeydown = pickItem;
 const CLOSE = { sq: 'De SQ7+ van dichtbij: één aanraakscherm, 33 faders en blauwe Mix-toetsen rechts', foh: 'De mengtafel van dichtbij: twee aanraakschermen, 24 faders en gekleurde naamstroken', me: 'Een ME-1 van dichtbij: 16 kanaaltoetsen, een oranje display en een grote draaiknop' };
 function info() { const [n, t, l] = inf(P.item), pic = P.item === 'foh' && P.desk === 'sq' ? 'sq' : P.item; $('info').innerHTML = `${CLOSE[pic] ? `<img class="close" src="podium/dicht-${pic}.webp" width="1200" height="744" alt="${CLOSE[pic]}">` : ''}<h2>${n}</h2><p>${t}</p><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>${P.item === 'meu' || P.item === 'me' ? '<p><a href="#monitoren">Sluit de ME-U zelf aan</a></p>' : P.item === 'foh' ? '<p><a href="#dlive" id="oef">Oefen op deze tafel</a></p>' : P.item === 'rf' || P.item === 'vox' ? '<p><a href="#draadloos">Stel het draadloze systeem in</a></p>' : ''}`; }
 $('info').addEventListener('click', e => { if (e.target.id === 'oef') DLive.use(P.desk === 'sq' ? 'sq' : 'c35'); });
-$('dsk').onclick = e => { const b = e.target.closest('[data-dsk]'); if (!b) return; P.desk = b.dataset.dsk; P.item = 'foh'; info(); paint(); save(); };
+$('dsk').onclick = e => { const b = e.target.closest('[data-dsk]'); if (b) { P.item = 'foh'; setDesk(b.dataset.dsk); } };
+const sqd = () => P.desk === 'sq' && !F, DESKS = [['dl', 'dLive C3500'], ['sq', 'SQ7+']];
+// Eén keuze voor het hele systeem: podium, opbouwtijd en patch volgen allemaal
+function setDesk(v) { P.desk = v; pmsg = hmsg = ''; systems(); info(); calc(); weak(); change(); }
+function systems() { ['sys-o', 'sys-p'].forEach(id => seg($(id), DESKS, P.desk === 'sq' ? 'sq' : 'dl', v => { setDesk(v); $(id).querySelector('[aria-pressed=true]').focus(); })); document.querySelectorAll('[data-sy]').forEach(e => { e.dataset.dl ??= e.textContent; e.textContent = P.desk === 'sq' ? e.dataset.sy : e.dataset.dl; }); }
 function paint() {
   const q = P.desk === 'sq'; stage.classList.toggle('sq7', q); $('dsk').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.dsk === 'sq') === q));
   stage.querySelector('.it[data-k=rack] text').textContent = q ? 'Stagebox' : 'MixRack'; stage.querySelectorAll('.it').forEach(e => e.setAttribute('aria-label', inf(e.dataset.k)[0]));
@@ -67,7 +73,7 @@ $('calc').onsubmit = e => e.preventDefault();
 $('calc').oninput = e => { touched = true; const k = e.target.id.slice(2), f = FLD.flatMap(x => x[1]).find(x => x[0] === k); if (!f) return; P.calc[k] = f[2] === 'c' ? e.target.checked : typeof f[2] === 'number' ? cl(+e.target.value || 0, f[2], f[3]) : e.target.value || P.calc[k]; calc(); };
 $('calc').onchange = e => { if (e.target.type === 'number') e.target.value = P.calc[e.target.id.slice(2)]; };
 function calc() {
-  const c = P.calc, sp = E.SPEED[c.lvl], op = P.fase === 'op', T = op ? E.tasks(c, P.own) : E.strike(c), late = op ? c.late : 0, best = E.plan(T, c.tech, c.help, sp, late);
+  const c = { ...P.calc, sys: P.desk === 'sq' ? 'sq' : 'dl' }, sp = E.SPEED[c.lvl], op = P.fase === 'op', T = op ? E.tasks(c, P.own) : E.strike(c), late = op ? c.late : 0, best = E.plan(T, c.tech, c.help, sp, late);
   let lim = mins(c.deur) - mins(c.start); if (lim <= 0) lim += 1440;
   seg($('fase'), [['op', 'Opbouw'], ['af', 'Afbouw']], P.fase, v => { P.fase = v; T1 = 60; calc(); });
   if (!best) { $('ans').textContent = 'Zo kan het niet: te weinig mensen'; $('ans2').textContent = 'Een van de taken heeft meer mensen nodig dan je hebt. ' + (c.pa === 'gevlogen' ? 'Een gevlogen PA vraagt er minstens drie.' : 'Reken op minstens twee mensen.'); G = {}; $('gantt').innerHTML = $('tip').textContent = ''; }
@@ -82,14 +88,21 @@ function calc() {
     const cr = best.rows.filter(x => G.crit.has(x.id) && x.id !== 'sound').sort((x, y) => (y.e - y.s) - (x.e - x.s))[0];
     $('tip').textContent = `Een extra technicus scheelt ${hm(Math.max(0, da))}, een extra helper ${hm(Math.max(0, db))}.` + (cr ? ` De grootste rem is nu: ${cr.name.toLowerCase()}.` : '');
   }
+  compare(c, sp, late, op);
   const R = []; for (let h = 0; h <= Math.max(8, c.help + 2); h++) { const x = E.plan(T, c.tech, h, sp, late); R.push([h, x?.end]); }
   const mx = Math.max(op ? lim : 0, ...R.map(x => x[1] || 0));
   $('crew').innerHTML = R.map(([h, e]) => `<div class="cb ${e && (!op || e <= lim) ? 'good' : ''} ${h === c.help ? 'now' : ''}"><span>${c.tech} + ${h}</span>${e ? `<u style="--l:${op ? lim / mx * 100 : 200}%"><i style="width:${e / mx * 100}%"></i></u><span>${hm(e)}</span>` : `<span>te weinig mensen</span><span></span>`}</div>`).join('') + `<p class="note">Technici + helpers.${op ? ' De stippellijn is deuren open; groen haalt het.' : ''}</p>`;
   if (best) $('gantt').innerHTML = [...best.rows].sort((a, b) => a.s - b.s).map(x => { const t = T.find(q => q.id === x.id); return `<div class="gr ${G.crit.has(x.id) ? 'crit' : ''}"><span>${x.name}<small>${x.uT ? x.uT + ' technicus' + (x.uT > 1 ? 'sen' : '') : ''}${x.uT && x.uH ? ' + ' : ''}${x.uH ? x.uH + (x.uH > 1 ? ' helpers' : ' helper') : ''}, ${hm(x.e - x.s)}</small></span><u><i style="left:${x.s / best.end * 100}%;width:${(x.e - x.s) / best.end * 100}%"></i></u>${op && !t.fix ? `<input type="number" min="1" max="2000" id="o-${x.id}" value="${t.work}" aria-label="Manminuten ${x.name}" title="Manminuten">` : '<span></span>'}</div>`; }).join('').replaceAll(' technicussen', ' technici') + `<p class="note">Rood bepaalt de eindtijd. ${op ? 'Het getal rechts is het werk in manminuten. ' : ''}${Object.keys(P.own).length ? '<button type="button" class="link" id="resetown">Eigen tijden wissen</button>' : ''}</p>`;
   scrub(); save();
 }
-$('gantt').onchange = e => { if (e.target.id.startsWith('o-')) { P.own[e.target.id.slice(2)] = cl(+e.target.value || 1, 1, 2000); calc(); } };
+$('gantt').onchange = e => { if (e.target.id.startsWith('o-')) { P.own[E.ownKey({ sys: P.desk }, e.target.id.slice(2))] = cl(+e.target.value || 1, 1, 2000); calc(); } };
 $('gantt').onclick = e => { if (e.target.id === 'resetown') { P.own = {}; calc(); } };
+function compare(c, sp, late, op) {
+  const end = sys => { const q = { ...c, sys }, x = E.plan(op ? E.tasks(q, P.own) : E.strike(q), c.tech, c.help, sp, late); return x ? x.end : null; }, a = end('dl'), b = end('sq'), t = x => x == null ? 'te weinig mensen' : hm(x), d = Math.round((a || 0) - (b || 0));
+  const R = [[op ? 'Opbouw' : 'Afbouw', t(a), t(b)], ['Tafel', 'C3500, 28 kg', 'SQ7+, 18 kg'], ['Op het podium', 'MixRack CDM32 en DX168', 'Stagebox GX4816 en DX168'], ['Naar FOH', 'Eén Cat-kabel (gigaACE)', 'Eén Cat-kabel (SLink)'], ['ME-U aan', 'ME-poort van de MixRack', 'DX2-poort van de stagebox'], ['Kanalen', '128', '48'], ['Tafel valt uit', 'Geluid loopt door', 'Geluid stopt']];
+  const let_ = c.sys === 'sq' && c.ch > 48 ? `Let op: de SQ7+ verwerkt 48 kanalen en jouw klus heeft er ${c.ch}. Kies hiervoor een dLive.` : c.sys === 'dl' && c.ch > 48 ? 'Let op: MixRack en DX168 hebben samen 48 ingangen. Voor meer bronnen op het podium heb je een extra stagebox nodig.' : '';
+  $('verg').innerHTML = (let_ ? `<p class="msg-w">${let_}</p>` : '') + `<table class="vg"><thead><tr><th scope="col"><span class="vh">Onderdeel</span></th>${DESKS.map(([k, n]) => `<th scope="col" class="${k === c.sys ? 'nu' : ''}">${n}</th>`).join('')}</tr></thead><tbody>${R.map(r => `<tr><th scope="row">${r[0]}</th><td class="${c.sys === 'dl' ? 'nu' : ''}">${r[1]}</td><td class="${c.sys === 'sq' ? 'nu' : ''}">${r[2]}</td></tr>`).join('')}</tbody></table><p class="note">${a == null || b == null ? '' : Math.abs(d) < 1 ? `Met deze mensen maakt de tafel geen verschil in tijd${c.fixed ? ', want alles staat al vast' : ''}. ` : `Met deze mensen ben je met de ${d > 0 ? 'SQ7+' : 'dLive'} ongeveer ${hm(Math.abs(d))} eerder klaar. `}Het tijdverschil is een schatting.</p>`;
+}
 function scrub() { $('time').value = T1; if (!G.rows) return paint(); G.t = G.end * T1 / 100; const now = G.rows.filter(r => r.s <= G.t && r.e > G.t).map(r => r.name.toLowerCase()); $('clock').textContent = P.fase === 'op' ? clock(mins(P.calc.start) + G.t) : hm(G.t); $('clock').title = now.join(', '); $('gantt').style.setProperty('--t', T1 + '%'); paint(); }
 $('time').oninput = e => { T1 = +e.target.value; scrub(); };
 const stopRun = () => { clearInterval(playing); playing = null; $('run').textContent = 'Speel af'; };
@@ -97,16 +110,17 @@ $('run').onclick = () => { if (playing) return stopRun(); if (T1 >= 100) T1 = 0;
 
 // ---------- Patch ----------
 let pc = 0;
-const SOCK = m => m === 'dante' ? [['Dante-ontvangers in de MixRack', [...Array(24)].map((_, i) => 'DA' + (i + 1))]] : [['DX168 bij de drums', [...Array(16)].map((_, i) => 'DX' + (i + 1))], ['MixRack CDM32', [...Array(16)].map((_, i) => 'MR' + (i + 1))], ['Dante vanaf de laptop', ['DA22', 'DA23', 'DA24']]];
-const sname = p => p ? p.replace('DX', 'DX168 ').replace('MR', 'MixRack ').replace('DA', 'Dante ') : 'leeg';
+const SOCK = m => m === 'dante' ? [[sqd() ? 'Dante-kaart in de SQ7+' : 'Dante-ontvangers in de MixRack', [...Array(24)].map((_, i) => 'DA' + (i + 1))]] : [[sqd() ? 'DX168 bij de drums, op poort DX1 van de stagebox' : 'DX168 bij de drums', [...Array(16)].map((_, i) => 'DX' + (i + 1))], [sqd() ? 'Stagebox GX4816, ingang 1–16 van 48' : 'MixRack CDM32', [...Array(16)].map((_, i) => 'MR' + (i + 1))], ['Dante vanaf de laptop', ['DA22', 'DA23', 'DA24']]];
+const sname = p => p ? p.replace('DX', 'DX168 ').replace('MR', sqd() ? 'GX4816 in ' : 'MixRack ').replace('DA', 'Dante ') : 'leeg';
 let pmsg = '';
 function patch() {
   const w = W(), d = D(), el = $('patch'), sel = (id, v, o) => `<select id="${id}">${o.map(([a, b]) => `<option value="${a}" ${String(a) === String(v) ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
   el.innerHTML = (F ? '' : `<div class="row"><button id="p-new">Nieuwe patchopdracht</button><button id="p-hard" class="ghost">Moeilijk: helper heeft stekkers verwisseld</button><button id="p-fix" class="ghost">Automatisch patchen</button><button id="p-chk" class="ghost">Controleer</button></div>`) + (pmsg && !F ? `<div class="msg ${pmsg.startsWith('Alles') ? 'ok' : ''}" role="status">${pmsg}</div>` : '') +
     `<div class="cols"><div><h2>Kanalen op de tafel</h2><div class="chs">${d.map((c, i) => `<button data-c="${i}" aria-pressed="${i === pc}" class="${c.patch ? 'used' : ''}">${i + 1}. ${E.SRC[i].name}<small>${sname(c.patch)}</small></button>`).join('')}</div></div>
     <div><h2>Wat zit waarin?</h2>${SOCK(w.mode).map(([n, l]) => `<div class="rackb"><h3>${n}</h3><div class="chs">${l.map(s => { const i = w.plug.indexOf(s), used = d.some(c => c.patch === s); return `<button data-s="${s}" class="${used ? 'used' : ''}">${s.slice(2)}<small>${i < 0 ? 'vrij' : E.SRC[i].name}</small></button>`; }).join('')}</div></div>`).join('')}</div></div>
-    <h2>Dante-netwerk</h2><p>Dante kent twee stappen. Eerst abonneer je de MixRack op een kanaal van de laptop, daarna patch je dat kanaal hierboven naar de tafel.</p>
-    <div class="sys"><label>Samplerate laptop${sel('d-lr', w.laptopRate, [[48, '48 kHz'], [96, '96 kHz']])}</label><label>Samplerate Dante-kaart dLive${sel('d-cr', w.cardRate, [[48, '48 kHz'], [96, '96 kHz']])}</label><label>Preferred Leader in Dante Controller${sel('d-ld', w.leader, [['dlive', 'dLive-kaart, Sync to External aan'], ['laptop', 'Laptop']])}</label><label>Audio Sync op de dLive${sel('d-sy', w.sync, [['intern', 'Internal'], ['io', 'I/O-poort (Dante)']])}</label></div>
+    <p class="note">${sqd() ? 'Op de echte SQ7+ patch je in het I/O-scherm: de stagebox en de DX168 onder de tab SLink, Dante onder de tab I/O Port.' : 'Op de echte dLive patch je in het I/O-scherm, door op het kruispunt van ingang en kanaal te tikken.'}</p>
+    <h2>Dante-netwerk</h2><p>Dante kent twee stappen. Eerst abonneer je ${sqd() ? 'de Dante-kaart van de SQ7+' : 'de MixRack'} op een kanaal van de laptop, daarna patch je dat kanaal hierboven naar de tafel.</p>
+    <div class="sys"><label>Samplerate laptop${sel('d-lr', w.laptopRate, [[48, '48 kHz'], [96, '96 kHz']])}</label><label>Samplerate Dante-kaart ${sqd() ? 'SQ7+' : 'dLive'}${sel('d-cr', w.cardRate, [[48, '48 kHz'], [96, '96 kHz']])}</label><label>Preferred Leader in Dante Controller${sel('d-ld', w.leader, [['dlive', (sqd() ? 'SQ' : 'dLive') + '-kaart, Sync to External aan'], ['laptop', 'Laptop']])}</label><label>${sqd() ? 'Audio Clock Source op de SQ7+' : 'Audio Sync op de dLive'}${sel('d-sy', w.sync, [['intern', 'Internal'], ['io', 'I/O-poort (Dante)']])}</label></div>
     <div class="chs" id="subs">${(w.mode === 'dante' ? [...Array(24)].map((_, i) => i) : [21, 22, 23]).map(i => `<button data-sub="${i}" class="${w.sub[i] ? 'fine used' : 'err'}">${E.SRC[i].name}<small>${!w.sub[i] ? 'geen abonnement' : !E.danteOk(w) ? 'samplerate klopt niet' : E.clockOk(w) ? 'verbonden' : 'klokfout'}</small></button>`).join('')}</div>`;
 }
 $('patch').onclick = e => {
@@ -188,7 +202,7 @@ const via = (w, j) => w.conn.flatMap((c, k) => c === 'M' + j ? [' → ' + E.ART[
 function hub() {
   const w = W(), m = P.art, n = E.ART[m].name, okN = E.ART.filter((_, i) => !E.meLink(w, i)).length;
   return `<h2 style="margin-top:28px">ME-U hub aansluiten</h2><p>Kies hierboven een artiest en tik op een poort om dat kastje in te prikken. Nog een keer tikken haalt de kabel eruit.</p>
-  <div class="box hub"><div class="row"><b class="hn">ME-U</b><button class="tg" id="h-pow" aria-pressed="${w.hub}">Stroom ${w.hub ? 'aan' : 'uit'}</button><button class="tg" id="h-in" aria-pressed="${w.me}">ME-kabel MixRack ${w.me ? 'vast' : 'los'}</button><span>${okN} van 8 kastjes werken</span></div>
+  <div class="box hub"><div class="row"><b class="hn">ME-U</b><button class="tg" id="h-pow" aria-pressed="${w.hub}">Stroom ${w.hub ? 'aan' : 'uit'}</button><button class="tg" id="h-in" aria-pressed="${w.me}">ME-kabel ${sqd() ? 'stagebox (DX2)' : 'MixRack'} ${w.me ? 'vast' : 'los'}</button><span>${okN} van 8 kastjes werken</span></div>
   <div class="ports">${[...Array(10)].map((_, i) => { const p = 'P' + (i + 1), k = w.conn.indexOf(p), lit = k >= 0 && w.hub && !w.bad.includes(p); return `<button data-port="${p}" class="${k === m ? 'mine' : ''}" aria-label="Poort ${i + 1}, ${k < 0 ? 'vrij' : E.ART[k].name + (lit ? ', lampje aan' : ', lampje uit')}"><i class="${lit ? 'lit' : ''}"></i>${i + 1}<small>${k < 0 ? 'vrij' : E.ART[k].name + via(w, k)}</small></button>`; }).join('')}</div>
   <div class="row"><label for="h-chain">${n} doorlussen vanaf</label><select id="h-chain"><option value="">niet doorlussen</option>${E.ART.map((a, j) => E.meLoops(w, m, j) || (w.conn.includes('M' + j) && w.conn[m] !== 'M' + j) ? '' : `<option value="M${j}" ${w.conn[m] === 'M' + j ? 'selected' : ''}>Link Out ${a.name}</option>`).join('')}</select><button class="tg" id="h-psu" aria-pressed="${w.psu[m]}">Netadapter ${n}</button></div>
   <p class="hs" role="status">${hmsg || (E.meLink(w, m) ? `${n}: ${E.meLink(w, m).replace(/^./, c => c.toLowerCase())}.` : `${n} heeft stroom en audio.`)}</p></div>
@@ -200,9 +214,9 @@ function hubClick(b) {
   const w = W(), m = P.art, n = E.ART[m].name, p = b.dataset.port;
   if (p) { const k = w.conn.indexOf(p); if (k >= 0 && k !== m) hmsg = `Poort ${p.slice(1)} is bezet door ${E.ART[k].name}. Kies een vrije poort.`; else if (k === m) { w.conn[m] = null; hubDo(`${n}: kabel uit poort ${p.slice(1)}.`); } else { w.conn[m] = p; hubDo(`${n}: ingeprikt op poort ${p.slice(1)}.`); if (hubTask) { const nx = w.conn.findIndex(c => !c); if (nx >= 0) { P.art = nx; if (listen >= 0) setListen(nx); } else if (E.ART.every((_, i) => !E.meLink(w, i))) { hmsg = 'Alle acht de kastjes hebben stroom en audio. Goed gedaan!'; hubTask = false; } else hmsg = 'Alles is ingeprikt, maar niet elk kastje werkt. Controleer de stroom en de ME-kabel.'; } } }
   else if (b.id === 'h-pow') { w.hub = !w.hub; hubDo(`ME-U ${w.hub ? 'aan' : 'uit'}gezet.`); }
-  else if (b.id === 'h-in') { w.me = !w.me; hubDo(`ME-kabel van de MixRack ${w.me ? 'aangesloten' : 'losgehaald'}.`); }
+  else if (b.id === 'h-in') { w.me = !w.me; hubDo(`ME-kabel van de ${sqd() ? 'stagebox' : 'MixRack'} ${w.me ? 'aangesloten' : 'losgehaald'}.`); }
   else if (b.id === 'h-psu') { w.psu[m] = !w.psu[m]; hubDo(`${n}: netadapter ${w.psu[m] ? 'aangesloten' : 'weggehaald'}.`); }
-  else if (b.id === 'h-new') { w.conn.fill(null); w.psu.fill(false); w.hub = w.me = false; w.bad = []; P.art = 0; if (listen >= 0) setListen(0); hubTask = true; hmsg = 'Alles ligt los. Zet de ME-U aan, sluit de ME-kabel van de MixRack aan en prik daarna de drummer in.'; }
+  else if (b.id === 'h-new') { w.conn.fill(null); w.psu.fill(false); w.hub = w.me = false; w.bad = []; P.art = 0; if (listen >= 0) setListen(0); hubTask = true; hmsg = `Alles ligt los. Zet de ME-U aan, sluit de ME-kabel van de ${sqd() ? 'stagebox' : 'MixRack'} aan en prik daarna de drummer in.`; }
   else if (b.id === 'h-fix') { const o = E.world(); Object.assign(w, { conn: o.conn, psu: o.psu, hub: true, me: true, bad: [] }); hubTask = false; hmsg = ''; }
 }
 let hubTask = false;
@@ -243,7 +257,7 @@ $('w-podium').onclick = e => {
   else { t = 5; m = 'De MixRack is herstart. Alles viel even stil en de klacht is er nog. Herstart alleen als je weet waarom.'; }
   F.min += t; F.log.unshift(`${m} (${t} min)`); change(); $('w-podium').querySelector(`[data-x="${a}"]`)?.focus({ preventScroll: true });
 };
-function weak() { const L = E.weak(P.mode), mx = L[0].score; $('weak').innerHTML = L.map(x => `<div class="wk"><div><b>${x.name}</b><i style="width:${Math.max(4, x.score / mx * 100)}%"></i></div><p><b>${x.ch ? x.ch + (x.ch === 1 ? ' kanaal' : ' kanalen') + ' weg' : x.me ? '' : 'Geen kanalen weg'}${x.me ? (x.ch ? ', ' : '') + x.me + ' artiesten zonder monitoring' : ''}.</b> ${x.fix}</p></div>`).join(''); }
+function weak() { const L = E.weak(P.mode, P.desk), mx = L[0].score; $('weak').innerHTML = L.map(x => `<div class="wk"><div><b>${x.name}</b><i style="width:${Math.max(4, x.score / mx * 100)}%"></i></div><p><b>${x.ch ? x.ch + (x.ch === 1 ? ' kanaal' : ' kanalen') + ' weg' : x.me ? '' : 'Geen kanalen weg'}${x.me ? (x.ch ? ', ' : '') + x.me + ' artiesten zonder monitoring' : ''}.</b> ${x.fix}</p></div>`).join(''); }
 
 // ---------- Samenhang ----------
 const VIEWS = [['podium', 'Podium'], ['opbouw', 'Opbouwtijd'], ['patchen', 'Patchen'], ['draadloos', 'Draadloos'], ['dlive', 'Mengtafels'], ['mixen', 'Mixen'], ['monitoren', 'ME-monitoring'], ['storingen', 'Storingen']];
@@ -260,7 +274,7 @@ $('play').onclick = async () => { try { const on = await Band.toggle(); $('play'
 $('wipe').onclick = () => { try { localStorage.removeItem(KEY); } catch {} P.done = {}; P.solved = {}; P.les = {}; seen.clear(); route(); faultUI(); $('wipe').textContent = 'Voortgang gewist'; };
 let last = 0; const H = Array(24).fill(0);
 function tick(t) { requestAnimationFrame(tick); if (t - last < 40 || !Band.ready) return; last = t; if (onDL()) DLive.tick(); document.querySelectorAll('[data-mt]').forEach(e => { const c = +e.dataset.mt, s = E.signal(W(), D(), c); let v = s.src < 0 ? 0 : Band.peak(s.src) * 10 ** (s.db / 20); if (s.noise === 'drop') { if ((t / 1000 % .9) < .35) v = 0; } else if (s.noise) v = Math.max(v, s.noise === 'hum' ? .12 : Math.random() * .4); H[c] = Math.max(v, H[c] * .86); const p = cl((20 * Math.log10(H[c] + 1e-6) + 60) / 60 * 95, 0, 100); e.style.clipPath = `inset(${100 - p}% 0 0 0)`; }); }
-function start(s) { if (s?.P) { const v = s.P.v; load(s.P); if (s.F && v === 2) { const f = E.FAULTS.find(x => x.id === s.F.id); if (f) F = { ...s.F, f, w: { ...E.world(), ...s.F.w } }; } } $('vol').value = P.vol; role(); info(); route(); form(); calc(); modes(); weak(); go(); }
+function start(s) { if (s?.P) { const v = s.P.v; load(s.P); if (s.F && v === 2) { const f = E.FAULTS.find(x => x.id === s.F.id); if (f) F = { ...s.F, f, w: { ...E.world(), ...s.F.w } }; } } $('vol').value = P.vol; systems(); role(); info(); route(); form(); calc(); modes(); weak(); go(); }
 window.addEventListener('hashchange', () => { go(); scrollTo(0, 0); });
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ P, F: F && { ...F, f: undefined, id: F.f.id } }));
