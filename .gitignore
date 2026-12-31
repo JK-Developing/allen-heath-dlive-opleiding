@@ -1,0 +1,9 @@
+node_modules/
+.env*
+*.log
+__pycache__/
+.DS_Store
+3d-bron/f/
+3d-bron/fq/
+3d-bron/*.png
+3d-bron/pos.json
